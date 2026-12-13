@@ -1,446 +1,235 @@
 import tkinter as tk
 from tkinter import messagebox
-import math
 import sympy as sp
-from methods import (
-    bisection,
-    modified_secant,
-    seidel,
-    linear_regression,
-    lagrange_interpolation,
-)
-
-BG_COLOR = "#0f172a"
-CARD_COLOR = "#1e293b"
-TEXT_COLOR = "#f8fafc"
-ACCENT_COLOR = "#a855f7"
-GLOW_ACTIVE = "#c084fc"
-BORDER_COLOR = "#334155"
-
-FONT_TITLE = ("Helvetica", 18, "bold")
-FONT_LABEL = ("Helvetica", 11)
-FONT_ENTRY = ("Helvetica", 12)
+from methods import bisection, modified_secant, seidel, linear_regression, lagrange_interpolation
 
 
-def get_function(func_str):
+BG, CARD, FG, ACC = "#0f172a", "#1e293b", "#f8fafc", "#a855f7"
+FUNC_ERR = "Please check your inputs (e.g., Function: x**3 - x - 2)."
+GENERIC = {
+    "bisection": FUNC_ERR,
+    "mod_secant": FUNC_ERR,
+    "gauss": "Please check matrix, vector, and iterations inputs.",
+    "regression": "Please enter valid comma-separated numbers.",
+    "lagrange": "Please enter valid comma-separated numbers."
+}
+
+
+class Bad(Exception):
+    pass
+
+
+def read(widget):
+    return widget.get("1.0", tk.END).strip() if isinstance(widget, tk.Text) else widget.get().strip()
+
+
+def nums(text):
+    return [float(v) for v in text.replace(",", " ").split()]
+
+
+def as_func(text):
     x = sp.symbols("x")
-    expr = sp.sympify(func_str)
+    expr = sp.sympify(text)
     return sp.lambdify(x, expr, "math"), expr, x
 
 
-def solve_bisection(entries, lbl_result):
-    try:
-        equation = entries["func"].get()
-        a = float(entries["a"].get())
-        b = float(entries["b"].get())
-        max_iter = int(entries["iter"].get())
-
-        best_root, exact_root, min_error, true_error, actual_iter = bisection(equation, a, b, max_iter)
-
-        if best_root is None:
-            messagebox.showerror("Error", "Invalid interval or iterations (f(a) and f(b) must have opposite signs).")
-            return
-
-        res = f"Best Root: {best_root:.6f}\n\n"
-        res += f"Iterations: {actual_iter}\n"
-
-        if min_error is not None:
-            res += f"Relative Approximate Error: {min_error:.4f}%\n"
-        else:
-            res += "Relative Approximate Error: N/A\n"
-
-        if exact_root is not None:
-            res += f"Exact Solution: {exact_root} ({float(exact_root):.6f})\n"
-            if true_error is not None:
-                res += f"Relative True Error: {true_error:.4f}%\n"
-        else:
-            res += "Exact Solution: Not available symbolically\n"
-
-        lbl_result.config(text=res)
-    except Exception:
-        messagebox.showerror("Error", "Please check your inputs (e.g., Function: x**3 - x - 2).")
+def rel(true, approx):
+    return abs((true - approx) / true) * 100 if true != 0 else abs(true - approx) * 100
 
 
-def solve_modified_secant(entries, lbl_result):
-    try:
-        func_str = entries["func"].get()
-        f, expr, x_sym = get_function(func_str)
-        x0 = float(entries["x0"].get())
-        delta = float(entries["delta"].get())
-        max_iter = int(entries["iter"].get())
-        true_val_str = entries["true"].get().strip()
-
-        if max_iter <= 0:
-            raise ValueError
-
-        result = modified_secant(f, x0, delta, max_iter)
-        if result is None:
-            messagebox.showerror("Error", "Division by zero encountered. Try a different initial guess.")
-            return
-
-        final_x, actual_iter, final_err, best_root, best_error = result
-
-        exact_val = None
-        exact_label = None
-        if true_val_str:
-            exact_val = float(true_val_str)
-            exact_label = f"{exact_val:.6f}"
-        else:
-            try:
-                real_roots = [float(r) for r in sp.solve(expr, x_sym) if r.is_real]
-                if real_roots:
-                    closest = min(real_roots, key=lambda r: abs(r - best_root))
-                    exact_val = closest
-                    exact_label = f"{closest:.6f}"
-            except Exception:
-                exact_val = None
-
-        is_exact = (f(best_root) == 0) or (exact_val is not None and abs(best_root - exact_val) < 1e-12)
-
-        res = f"Best Root: {best_root:.6f}\n\n"
-        res += "Result: True Value (Exact)\n" if is_exact else "Result: Approximate Value\n"
-        res += f"Iterations: {actual_iter}\n"
-        res += f"Relative Approximate Error: {best_error:.4f}%\n"
-
-        if exact_val is not None:
-            res += f"Exact Solution: {exact_label}\n"
-            rel_true = abs((exact_val - best_root) / exact_val) * 100 if exact_val != 0 else abs(exact_val - best_root) * 100
-            res += f"Relative True Error: {rel_true:.4f}%\n"
-        else:
-            res += "Exact Solution: Not available\n"
-
-        lbl_result.config(text=res)
-    except Exception:
-        messagebox.showerror("Error", "Please check your inputs (e.g., Function: x**3 - x - 2).")
-
-
-def solve_gauss_seidel(entries, lbl_result):
-    try:
-        raw_rows = entries["matrix_a"].get("1.0", tk.END).strip().splitlines()
-        A = [[float(num.strip()) for num in row.replace(",", " ").split()] for row in raw_rows if row.strip()]
-        b = [float(num.strip()) for num in entries["vector_b"].get().replace(",", " ").split()]
-        max_iter = int(entries["iter"].get())
-        true_vec_str = entries["true"].get().strip()
-
-        if len(A) == 0 or len(A) != len(b) or any(len(row) != len(b) for row in A) or max_iter <= 0:
-            raise ValueError
-
-        result = seidel(A, b, max_iter)
-        if result is None:
-            messagebox.showerror("Error", "Zero on the main diagonal (Division by zero).")
-            return
-
-        best_sol, actual_iter, approx_err, is_exact = result
-        sol_text = ", ".join([f"x{i+1} = {val:.6f}" for i, val in enumerate(best_sol)])
-
-        res = f"Best Solution: {sol_text}\n\n"
-        res += "Result: True Value (Exact)\n" if is_exact else "Result: Approximate Value\n"
-        res += f"Iterations: {actual_iter}\n"
-        res += f"Relative Approximate Error: {approx_err:.4f}%\n"
-
-        if true_vec_str:
-            true_vec = [float(num.strip()) for num in true_vec_str.replace(",", " ").split()]
-            if len(true_vec) != len(best_sol):
-                messagebox.showerror("Error", "True Values count must match number of variables.")
-                return
-            rel_true = max(
-                abs((t - c) / t) * 100 if t != 0 else abs(t - c) * 100
-                for t, c in zip(true_vec, best_sol)
-            )
-            res += f"Relative True Error: {rel_true:.4f}%\n"
-
-        lbl_result.config(text=res)
-    except Exception:
-        messagebox.showerror("Error", "Please check matrix, vector, and iterations inputs.")
-
-
-def solve_linear_regression(entries, lbl_result):
-    try:
-        x = [float(i.strip()) for i in entries["x_vals"].get().split(",")]
-        y = [float(i.strip()) for i in entries["y_vals"].get().split(",")]
-        new_x = float(entries["new_x"].get())
-
-        if len(x) != len(y) or len(x) == 0:
-            messagebox.showerror("Error", "X and Y must have the same number of values.")
-            return
-
-        result = linear_regression(x, y, new_x)
-        if result is None:
-            messagebox.showerror("Error", "Denominator is zero (all X values are identical).")
-            return
-
-        a0, a1, r2, expected_y = result
-        sign = "+" if a1 >= 0 else "-"
-
-        res = f"Equation: y = {a0:.4f} {sign} {abs(a1):.4f}x\n\n"
-        res += f"Intercept (a0): {a0:.4f}\n"
-        res += f"Slope (a1): {a1:.4f}\n"
-        res += f"R-squared (R²): {r2:.4f}\n"
-        res += f"Expected Y (at X = {new_x}): {expected_y:.6f}"
-
-        lbl_result.config(text=res)
-    except Exception:
-        messagebox.showerror("Error", "Please enter valid comma-separated numbers.")
-
-
-def solve_lagrange(entries, lbl_result):
-    try:
-        x = [float(i.strip()) for i in entries["x_vals"].get().split(",")]
-        y = [float(i.strip()) for i in entries["y_vals"].get().split(",")]
-        target_x = float(entries["target_x"].get())
-
-        if len(x) != len(y) or len(x) == 0:
-            messagebox.showerror("Error", "X and Y must have the same number of values.")
-            return
-
-        result = lagrange_interpolation(x, y, target_x)
-        if result is None:
-            messagebox.showerror("Error", "Duplicate X values are not allowed.")
-            return
-
-        res = "Interpolated Value:\n\n"
-        res += f"At X = {target_x}\n"
-        res += f"Expected Y = {result:.6f}"
-
-        lbl_result.config(text=res)
-    except Exception:
-        messagebox.showerror("Error", "Please enter valid comma-separated numbers.")
-
-
-root = tk.Tk()
-root.title("Numerical Methods Calculator")
-root.geometry("760x660")
-root.configure(bg=BG_COLOR)
-
-sidebar = tk.Frame(root, bg=CARD_COLOR, width=210)
-sidebar.pack(side="left", fill="y")
-sidebar.pack_propagate(False)
-
-separator = tk.Frame(root, bg=BORDER_COLOR, width=1)
-separator.pack(side="left", fill="y")
-
-main_area = tk.Frame(root, bg=BG_COLOR)
-main_area.pack(side="right", fill="both", expand=True)
-
-frames = {}
-nav_buttons = {}
-
-
-def switch_page(page_key):
-    for frame in frames.values():
-        frame.place_forget()
-    frames[page_key].place(relwidth=1, relheight=1)
-
-    for key, btn in nav_buttons.items():
-        if key == page_key:
-            btn.config(bg=ACCENT_COLOR, fg="white", font=("Helvetica", 11, "bold"))
-        else:
-            btn.config(bg=CARD_COLOR, fg=TEXT_COLOR, font=FONT_LABEL)
-
-
-def create_input(parent, label_text, row):
-    tk.Label(parent, text=label_text, bg=BG_COLOR, fg=TEXT_COLOR, font=FONT_LABEL).grid(
-        row=row, column=0, sticky="w", pady=10, padx=10
+def run_bisection(e):
+    root, exact, error, true_error, it = bisection(
+        read(e["func"]), float(read(e["a"])), float(read(e["b"])), int(read(e["iter"]))
     )
-    entry = tk.Entry(
-        parent,
-        bg=CARD_COLOR,
-        fg=TEXT_COLOR,
-        insertbackground=TEXT_COLOR,
-        font=FONT_ENTRY,
-        borderwidth=0,
-        highlightthickness=1,
-        highlightcolor=ACCENT_COLOR,
-        highlightbackground=BORDER_COLOR,
-    )
-    entry.grid(row=row, column=1, pady=10, padx=10, ipady=5, ipadx=5, sticky="ew")
-    return entry
+    if root is None:
+        raise Bad("Invalid interval: f(a) and f(b) must have opposite signs.")
+
+    out = [f"Root: {root:.6f}", f"Iterations: {it}",
+           "Approx Error: N/A" if error is None else f"Approx Error: {error:.4f}%"]
+    if exact is not None:
+        out.append(f"Exact Root: {exact} ({float(exact):.6f})")
+        if true_error is not None:
+            out.append(f"True Error: {true_error:.4f}%")
+    return "\n".join(out)
 
 
-def create_method_page(key, title, fields, btn_text, command_fn):
-    page = tk.Frame(main_area, bg=BG_COLOR)
-    frames[key] = page
+def run_modified_secant(e):
+    f, _, _ = as_func(read(e["func"]))
+    x0, delta, it = float(read(e["x0"])), float(read(e["delta"])), int(read(e["iter"]))
+    if it <= 0 or delta == 0:
+        raise Bad("Iterations must be positive and delta must not be zero.")
 
-    tk.Label(page, text=title, bg=BG_COLOR, fg=ACCENT_COLOR, font=FONT_TITLE).pack(pady=25)
+    result = modified_secant(f, x0, delta, it)
+    if result is None:
+        raise Bad("Division by zero encountered. Try a different initial guess.")
 
-    frame_inputs = tk.Frame(page, bg=BG_COLOR)
-    frame_inputs.pack(pady=10, padx=35, fill="x")
-    frame_inputs.columnconfigure(1, weight=1)
+    root, actual, error, best, best_error = result
+    out = [f"Root: {root:.6f}", f"Best Root: {best:.6f}",
+           f"Iterations: {actual}", f"Approx Error: {error:.4f}%",
+           f"Lowest Error: {best_error:.4f}%"]
 
-    entries = {}
-    for row_idx, (field_key, label_text) in enumerate(fields):
-        entries[field_key] = create_input(frame_inputs, label_text, row_idx)
-
-    lbl_result = tk.Label(
-        page,
-        text="Results will appear here...",
-        bg=CARD_COLOR,
-        fg=ACCENT_COLOR,
-        font=("Helvetica", 11, "bold"),
-        justify="left",
-        padx=20,
-        pady=20,
-        borderwidth=1,
-        relief="ridge",
-    )
-
-    btn_calc = tk.Button(
-        page,
-        text=btn_text,
-        bg=ACCENT_COLOR,
-        fg="white",
-        font=("Helvetica", 12, "bold"),
-        borderwidth=0,
-        activebackground=GLOW_ACTIVE,
-        activeforeground="white",
-        cursor="hand2",
-        command=lambda: command_fn(entries, lbl_result),
-    )
-    btn_calc.pack(pady=25, ipadx=30, ipady=10)
-    lbl_result.pack(fill="x", padx=40)
+    true_text = read(e["true"])
+    if true_text:
+        out.append(f"True Error: {rel(float(true_text), best):.4f}%")
+    return "\n".join(out)
 
 
-def create_gauss_page():
-    page = tk.Frame(main_area, bg=BG_COLOR)
-    frames["gauss"] = page
+def run_gauss(e):
+    rows = read(e["matrix_a"]).splitlines()
+    A = [nums(row) for row in rows if row.strip()]
+    b, it = nums(read(e["vector_b"])), int(read(e["iter"]))
 
-    tk.Label(page, text="Gauss-Seidel Calculator", bg=BG_COLOR, fg=ACCENT_COLOR, font=FONT_TITLE).pack(pady=25)
+    if not A or len(A) != len(b) or any(len(row) != len(b) for row in A) or it <= 0:
+        raise Bad("Please check matrix, vector, and iterations inputs.")
 
-    frame_inputs = tk.Frame(page, bg=BG_COLOR)
-    frame_inputs.pack(pady=10, padx=35, fill="x")
-    frame_inputs.columnconfigure(1, weight=1)
+    result = seidel(A, b, it)
+    if result is None:
+        raise Bad("Zero on the main diagonal (Division by zero).")
 
-    entries = {}
+    solution, actual, error, is_exact = result
+    out = ["Solution: " + ", ".join(
+        f"x{i + 1} = {v:.6f}" for i, v in enumerate(solution)
+    ), f"Iterations: {actual}", f"Approx Error: {error:.4f}%",
+        "Result: Exact" if is_exact else "Result: Approximate"]
 
-    tk.Label(frame_inputs, text="Matrix A (rows on new lines):", bg=BG_COLOR, fg=TEXT_COLOR, font=FONT_LABEL).grid(
-        row=0, column=0, sticky="nw", pady=10, padx=10
-    )
-    txt_a = tk.Text(
-        frame_inputs,
-        height=3,
-        bg=CARD_COLOR,
-        fg=TEXT_COLOR,
-        insertbackground=TEXT_COLOR,
-        font=FONT_ENTRY,
-        borderwidth=0,
-        highlightthickness=1,
-        highlightcolor=ACCENT_COLOR,
-        highlightbackground=BORDER_COLOR,
-    )
-    txt_a.grid(row=0, column=1, pady=10, padx=10, sticky="ew")
-    entries["matrix_a"] = txt_a
-
-    entries["vector_b"] = create_input(frame_inputs, "Vector b (e.g., 15, 10, 10):", 1)
-    entries["iter"] = create_input(frame_inputs, "Iterations (e.g., 10):", 2)
-    entries["true"] = create_input(frame_inputs, "True Values (Optional):", 3)
-
-    lbl_result = tk.Label(
-        page,
-        text="Results will appear here...",
-        bg=CARD_COLOR,
-        fg=ACCENT_COLOR,
-        font=("Helvetica", 11, "bold"),
-        justify="left",
-        padx=20,
-        pady=20,
-        borderwidth=1,
-        relief="ridge",
-    )
-
-    btn_calc = tk.Button(
-        page,
-        text="Calculate Solution",
-        bg=ACCENT_COLOR,
-        fg="white",
-        font=("Helvetica", 12, "bold"),
-        borderwidth=0,
-        activebackground=GLOW_ACTIVE,
-        activeforeground="white",
-        cursor="hand2",
-        command=lambda: solve_gauss_seidel(entries, lbl_result),
-    )
-    btn_calc.pack(pady=25, ipadx=30, ipady=10)
-    lbl_result.pack(fill="x", padx=40)
+    true_text = read(e["true"])
+    if true_text:
+        true_values = nums(true_text)
+        if len(true_values) != len(solution):
+            raise Bad("True Values count must match number of variables.")
+        out.append(f"True Error: {max(rel(t, v) for t, v in zip(true_values, solution)):.4f}%")
+    return "\n".join(out)
 
 
-create_method_page(
-    "bisection",
-    "Bisection Calculator",
-    [
-        ("func", "Function (e.g., x**3 - x - 2):"),
-        ("a", "Lower Bound (a):"),
-        ("b", "Upper Bound (b):"),
-        ("iter", "Iterations (e.g., 10):"),
-    ],
-    "Calculate Root",
-    solve_bisection,
-)
+def run_regression(e):
+    x, y = nums(read(e["x_vals"])), nums(read(e["y_vals"]))
+    new_x = float(read(e["new_x"]))
+    if len(x) != len(y) or not x:
+        raise Bad("X and Y must have the same number of values.")
 
-create_method_page(
-    "mod_secant",
-    "Modified Secant Calculator",
-    [
-        ("func", "Function (e.g., x**3 - x - 2):"),
-        ("x0", "Initial Guess (x0):"),
-        ("delta", "Delta (e.g., 0.01):"),
-        ("iter", "Iterations (e.g., 10):"),
-        ("true", "True Value (Optional):"),
-    ],
-    "Calculate Root",
-    solve_modified_secant,
-)
+    result = linear_regression(x, y, new_x)
+    if result is None:
+        raise Bad("Denominator is zero (all X values are identical).")
 
-create_gauss_page()
+    a0, a1, r2, predicted = result
+    sign = "+" if a1 >= 0 else "-"
+    return "\n".join([
+        f"Regression Line: y = {a0:.4f} {sign} {abs(a1):.4f}x",
+        f"Intercept: {a0:.4f}", f"Slope: {a1:.4f}",
+        f"R-squared: {r2:.4f}", f"Predicted Y: {predicted:.6f}"
+    ])
 
-create_method_page(
-    "regression",
-    "Linear Regression Calculator",
-    [
-        ("x_vals", "X Values (e.g., 1, 2, 3):"),
-        ("y_vals", "Y Values (e.g., 2, 4, 6):"),
-        ("new_x", "Expected X (Predict Y):"),
-    ],
-    "Calculate Line & Predict",
-    solve_linear_regression,
-)
 
-create_method_page(
-    "lagrange",
-    "Lagrange Interpolation",
-    [
-        ("x_vals", "X Values (e.g., 1, 2, 4):"),
-        ("y_vals", "Y Values (e.g., 1, 4, 16):"),
-        ("target_x", "Value of X to Interpolate:"),
-    ],
-    "Calculate Value",
-    solve_lagrange,
-)
+def run_lagrange(e):
+    x, y = nums(read(e["x_vals"])), nums(read(e["y_vals"]))
+    value = float(read(e["target_x"]))
+    if len(x) != len(y) or not x:
+        raise Bad("X and Y must have the same number of values.")
+    if len(set(x)) != len(x):
+        raise Bad("X values must be different.")
 
-tk.Label(sidebar, text="Math 3\nMethods", bg=CARD_COLOR, fg=ACCENT_COLOR, font=FONT_TITLE).pack(pady=30)
+    answer = lagrange_interpolation(x, y, value)
+    return f"Interpolated Value at X = {value}: {answer:.6f}"
 
-menu_items = [
-    ("Bisection", "bisection"),
-    ("Modified Secant", "mod_secant"),
-    ("Gauss-Seidel", "gauss"),
-    ("Linear Regression", "regression"),
-    ("Lagrange Interpolation", "lagrange"),
+
+SCREENS = [
+    ("bisection", "Bisection", "Bisection Calculator", "Calculate Root", run_bisection,
+     [("func", "Function (e.g., x**3 - x - 2):", 0), ("a", "Lower Bound (a):", 0),
+      ("b", "Upper Bound (b):", 0), ("iter", "Iterations (e.g., 10):", 0)]),
+    ("mod_secant", "Modified Secant", "Modified Secant Calculator", "Calculate Root", run_modified_secant,
+     [("func", "Function (e.g., x**3 - x - 2):", 0), ("x0", "Initial Guess (x0):", 0),
+      ("delta", "Delta (e.g., 0.01):", 0), ("iter", "Iterations (e.g., 10):", 0),
+      ("true", "True Value (Optional):", 0)]),
+    ("gauss", "Gauss-Seidel", "Gauss-Seidel Calculator", "Calculate Solution", run_gauss,
+     [("matrix_a", "Matrix A (rows on new lines):", 1), ("vector_b", "Vector b:", 0),
+      ("iter", "Iterations (e.g., 10):", 0), ("true", "True Values (Optional):", 0)]),
+    ("regression", "Linear Regression", "Linear Regression Calculator", "Calculate Line & Predict",
+     run_regression,
+     [("x_vals", "X Values (e.g., 1, 2, 3):", 0), ("y_vals", "Y Values (e.g., 2, 4, 6):", 0),
+      ("new_x", "Expected X (Predict Y):", 0)]),
+    ("lagrange", "Lagrange Interpolation", "Lagrange Interpolation", "Calculate Value", run_lagrange,
+     [("x_vals", "X Values (e.g., 1, 2, 4):", 0), ("y_vals", "Y Values (e.g., 1, 4, 16):", 0),
+      ("target_x", "Value of X to Interpolate:", 0)])
 ]
 
-for text, key in menu_items:
-    btn = tk.Button(
-        sidebar,
-        text=text,
-        bg=CARD_COLOR,
-        fg=TEXT_COLOR,
-        font=FONT_LABEL,
-        borderwidth=0,
-        activebackground=GLOW_ACTIVE,
-        activeforeground="white",
-        cursor="hand2",
-        command=lambda k=key: switch_page(k),
-    )
-    btn.pack(fill="x", pady=4, ipady=10)
-    nav_buttons[key] = btn
 
-switch_page("bisection")
-root.mainloop()
+def show(out, run, entries, key):
+    try:
+        out.config(text=run(entries))
+    except Bad as error:
+        messagebox.showerror("Error", str(error))
+    except Exception:
+        messagebox.showerror("Error", GENERIC[key])
+
+
+def build_page(area, screen):
+    key, name, title, button, run, fields = screen
+    page = tk.Frame(area, bg=BG)
+    tk.Label(page, text=title, bg=BG, fg=ACC,
+             font=("Helvetica", 18, "bold")).pack(pady=25)
+
+    form = tk.Frame(page, bg=BG)
+    form.pack(pady=10, padx=35, fill="x")
+    form.columnconfigure(1, weight=1)
+    entries = {}
+
+    for i, (k, label, multi) in enumerate(fields):
+        tk.Label(form, text=label, bg=BG, fg=FG,
+                 font=("Helvetica", 11)).grid(row=i, column=0, sticky="w", pady=8, padx=6)
+        widget = (tk.Text(form, height=3, bg=CARD, fg=FG, insertbackground=FG,
+                          font=("Helvetica", 12)) if multi else
+                  tk.Entry(form, bg=CARD, fg=FG, insertbackground=FG, font=("Helvetica", 12)))
+        widget.grid(row=i, column=1, pady=8, padx=6, sticky="ew")
+        entries[k] = widget
+
+    output = tk.Label(page, text="Results will appear here...", bg=CARD, fg=ACC,
+                      justify="left", anchor="w", padx=20, pady=20,
+                      borderwidth=1, relief="ridge", font=("Helvetica", 11, "bold"))
+    tk.Button(page, text=button, bg=ACC, fg="white", borderwidth=0, cursor="hand2",
+              font=("Helvetica", 12, "bold"),
+              command=lambda: show(output, run, entries, key)).pack(pady=20, ipadx=25, ipady=8)
+    output.pack(fill="x", padx=40)
+    return page
+
+
+def main():
+    root = tk.Tk()
+    root.title("Numerical Methods Calculator")
+    root.geometry("760x660")
+    root.configure(bg=BG)
+
+    side = tk.Frame(root, bg=CARD, width=210)
+    side.pack(side="left", fill="y")
+    side.pack_propagate(False)
+    tk.Frame(root, bg="#334155", width=1).pack(side="left", fill="y")
+
+    area = tk.Frame(root, bg=BG)
+    area.pack(side="right", fill="both", expand=True)
+    tk.Label(side, text="Math 3\nMethods", bg=CARD, fg=ACC,
+             font=("Helvetica", 18, "bold")).pack(pady=30)
+
+    pages = {s[0]: build_page(area, s) for s in SCREENS}
+    buttons = {}
+
+    def go(key):
+        for page in pages.values():
+            page.place_forget()
+        pages[key].place(relwidth=1, relheight=1)
+        for name, button in buttons.items():
+            selected = name == key
+            button.config(bg=ACC if selected else CARD, fg="white" if selected else FG,
+                          font=("Helvetica", 11, "bold") if selected else ("Helvetica", 11))
+
+    for screen in SCREENS:
+        button = tk.Button(side, text=screen[1], bg=CARD, fg=FG, borderwidth=0,
+                           cursor="hand2", font=("Helvetica", 11),
+                           command=lambda key=screen[0]: go(key))
+        button.pack(fill="x", pady=4, ipady=10)
+        buttons[screen[0]] = button
+
+    go(SCREENS[0][0])
+    root.mainloop()
+
+
+if __name__ == "__main__":
+    main()
