@@ -3,7 +3,6 @@ from tkinter import messagebox
 import sympy as sp
 from methods import bisection, modified_secant, seidel, linear_regression, lagrange_interpolation
 
-
 BG, CARD, FG, ACC = "#0f172a", "#1e293b", "#f8fafc", "#a855f7"
 FUNC_ERR = "Please check your inputs (e.g., Function: x**3 - x - 2)."
 GENERIC = {
@@ -29,8 +28,7 @@ def nums(text):
 
 def as_func(text):
     x = sp.symbols("x")
-    expr = sp.sympify(text)
-    return sp.lambdify(x, expr, "math"), expr, x
+    return sp.lambdify(x, sp.sympify(text), "math")
 
 
 def rel(true, approx):
@@ -38,8 +36,12 @@ def rel(true, approx):
 
 
 def run_bisection(e):
+    it = int(read(e["iter"]))
+    if it <= 0:
+        raise Bad("Iterations must be positive.")
+
     root, exact, error, true_error, it = bisection(
-        read(e["func"]), float(read(e["a"])), float(read(e["b"])), int(read(e["iter"]))
+        read(e["func"]), float(read(e["a"])), float(read(e["b"])), it
     )
     if root is None:
         raise Bad("Invalid interval: f(a) and f(b) must have opposite signs.")
@@ -54,7 +56,7 @@ def run_bisection(e):
 
 
 def run_modified_secant(e):
-    f, _, _ = as_func(read(e["func"]))
+    f = as_func(read(e["func"]))
     x0, delta, it = float(read(e["x0"])), float(read(e["delta"])), int(read(e["iter"]))
     if it <= 0 or delta == 0:
         raise Bad("Iterations must be positive and delta must not be zero.")
@@ -98,6 +100,10 @@ def run_gauss(e):
         if len(true_values) != len(solution):
             raise Bad("True Values count must match number of variables.")
         out.append(f"True Error: {max(rel(t, v) for t, v in zip(true_values, solution)):.4f}%")
+    is_dominant = all(abs(A[i][i]) > sum(abs(A[i][j]) for j in range(len(A)) if j != i) for i in range(len(A)))
+    if not is_dominant:
+        out.append("Warning: Matrix is not diagonally dominant (may diverge).")
+
     return "\n".join(out)
 
 
@@ -175,7 +181,7 @@ def build_page(area, screen):
 
     for i, (k, label, multi) in enumerate(fields):
         tk.Label(form, text=label, bg=BG, fg=FG,
-                 font=("Helvetica", 11)).grid(row=i, column=0, sticky="w", pady=8, padx=6)
+                 font=("Helvetica", 11)).grid(row=i, column=0, sticky="nw" if multi else "w", pady=8, padx=6)
         widget = (tk.Text(form, height=3, bg=CARD, fg=FG, insertbackground=FG,
                           font=("Helvetica", 12)) if multi else
                   tk.Entry(form, bg=CARD, fg=FG, insertbackground=FG, font=("Helvetica", 12)))

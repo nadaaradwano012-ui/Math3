@@ -143,7 +143,7 @@ def modified_secant(f, x0, delta, max_iterations):
 
     return xi, iteration, error, best_root, best_error
 #--------------------------------------------------------------------
-# Linear Regression Calculations
+
 
 def linear_regression(x, y, new_x):
 
