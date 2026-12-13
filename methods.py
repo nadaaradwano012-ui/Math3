@@ -174,21 +174,7 @@ def linear_regression(x, y, new_x):
 
     predicted_y = a0 + a1 * new_x
 
-    sum_error = 0
-    sum_total = 0
-
-    for i in range(n):
-        predicted = a0 + a1 * x[i]
-
-        sum_error = sum_error + (y[i] - predicted) ** 2
-        sum_total = sum_total + (y[i] - mean_y) ** 2
-
-    if sum_total == 0:
-        r2 = 1
-    else:
-        r2 = 1 - (sum_error / sum_total)
-
-    return a0, a1, r2, predicted_y
+    return a0, a1, predicted_y
 #---------------------------------------------------------
 def lagrange_interpolation(x, y, value):
 

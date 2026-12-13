@@ -111,12 +111,12 @@ def run_regression(e):
     if result is None:
         raise Bad("Denominator is zero (all X values are identical).")
 
-    a0, a1, r2, predicted = result
+    a0, a1, predicted = result
     sign = "+" if a1 >= 0 else "-"
     return "\n".join([
         f"Regression Line: y = {a0:.4f} {sign} {abs(a1):.4f}x",
         f"Intercept: {a0:.4f}", f"Slope: {a1:.4f}",
-        f"R-squared: {r2:.4f}", f"Predicted Y: {predicted:.6f}"
+        f"Predicted Y: {predicted:.6f}"
     ])
 
 
