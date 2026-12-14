@@ -96,8 +96,8 @@ def bisection(equation, a, b, iterations):
     try:
         for root in sp.solve(expr, x):
             if root.is_real and original_a <= float(root) <= original_b:
-                if exact_root is None or abs(float(root) - best_root) < abs(float(exact_root) - best_root):
                     exact_root = root
+                    break
     except Exception:
         exact_root = None
 
@@ -163,12 +163,12 @@ def linear_regression(x, y, new_x):
     mean_x = sum_x / n
     mean_y = sum_y / n
 
-    denominator = sum_x2 - n * mean_x * mean_x
+    denominator = n * sum_x2 - sum_x * sum_x
 
     if denominator == 0:
         return None
 
-    a1 = (sum_xy - n * mean_x * mean_y) / denominator
+    a1 = (n * sum_xy - sum_x * sum_y) / denominator
 
     a0 = mean_y - a1 * mean_x
 
